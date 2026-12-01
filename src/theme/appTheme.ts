@@ -131,6 +131,24 @@ export function formatCategoryLabel(category?: string | null): string {
   return clean.charAt(0).toUpperCase() + clean.slice(1).toLowerCase();
 }
 
+/** Builds FilterChipStrip-compatible category options with icons and colors. */
+export function getCategoryChipOptions(): {
+  id: string;
+  label: string;
+  icon: IoniconName;
+  iconColor: string;
+}[] {
+  return EXPENSE_CATEGORIES.map((cat) => {
+    const vis = getCategoryVisual(cat);
+    return {
+      id: cat,
+      label: formatCategoryLabel(cat),
+      icon: vis.icon,
+      iconColor: vis.color,
+    };
+  });
+}
+
 /** Deterministic avatar color matching iOS AppTheme.avatarColor(for:). */
 export function getAvatarColor(name: string): string {
   let hash = 0;

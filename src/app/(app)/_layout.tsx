@@ -41,6 +41,13 @@ export default function AuthenticatedAppLayout() {
         }}
       />
       <Stack.Screen
+        name="friend-aliases"
+        options={{
+          headerShown: true,
+          title: 'Nicknames & Aliases',
+        }}
+      />
+      <Stack.Screen
         name="add-friend"
         options={{
           presentation: 'modal',
@@ -77,6 +84,27 @@ export default function AuthenticatedAppLayout() {
       />
       <Stack.Screen
         name="edit-expense"
+        options={{
+          presentation: 'modal',
+          animation: 'slide_from_bottom',
+        }}
+      />
+      <Stack.Screen
+        name="add-self-expense"
+        options={{
+          presentation: 'modal',
+          animation: 'slide_from_bottom',
+        }}
+      />
+      <Stack.Screen
+        name="edit-self-expense"
+        options={{
+          presentation: 'modal',
+          animation: 'slide_from_bottom',
+        }}
+      />
+      <Stack.Screen
+        name="edit-friend-alias"
         options={{
           presentation: 'modal',
           animation: 'slide_from_bottom',

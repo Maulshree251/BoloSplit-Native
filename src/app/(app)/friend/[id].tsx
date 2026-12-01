@@ -167,7 +167,27 @@ export default function FriendDetailScreen() {
               />
 
               <View style={styles.profileText}>
-                <Text style={styles.displayName}>{displayName}</Text>
+                <View style={styles.nameRow}>
+                  <Text style={styles.displayName}>{displayName}</Text>
+                  {matchedFriend ? (
+                    <Pressable
+                      onPress={() =>
+                        router.push({
+                          pathname: '/edit-friend-alias',
+                          params: { friendId: matchedFriend.friend_id },
+                        })
+                      }
+                      hitSlop={8}
+                      accessibilityLabel="Edit nickname and aliases"
+                    >
+                      <Ionicons
+                        name="pencil"
+                        size={15}
+                        color={AppTheme.colors.brand}
+                      />
+                    </Pressable>
+                  ) : null}
+                </View>
 
                 {displayName.toLowerCase() !== accountName.toLowerCase() ? (
                   <Text style={styles.accountName}>
@@ -282,6 +302,11 @@ const styles = StyleSheet.create({
   profileText: {
     flex: 1,
     gap: 3,
+  },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   displayName: {
     fontSize: 20,
