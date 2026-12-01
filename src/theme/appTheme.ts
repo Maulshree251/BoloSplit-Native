@@ -125,6 +125,12 @@ export function getCategoryVisual(category?: string | null): CategoryVisual {
   return { icon: 'cash', color: AppTheme.colors.brand };
 }
 
+/** Capitalizes an expense category label cleanly. */
+export function formatCategoryLabel(category?: string | null): string {
+  const clean = (category ?? 'general').trim() || 'general';
+  return clean.charAt(0).toUpperCase() + clean.slice(1).toLowerCase();
+}
+
 /** Deterministic avatar color matching iOS AppTheme.avatarColor(for:). */
 export function getAvatarColor(name: string): string {
   let hash = 0;
