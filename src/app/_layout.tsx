@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import * as Linking from 'expo-linking';
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { AppDataProvider } from '@/context/AppDataContext';
+import { AppDataProvider, useAppData } from '@/context/AppDataContext';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { AppTheme } from '@/theme/appTheme';
 
@@ -19,8 +20,33 @@ const BoloDarkTheme = {
   },
 };
 
+function isVoiceDeepLink(url: string | null): boolean {
+  if (!url) return false;
+  const parsed = Linking.parse(url);
+  const target = `${parsed.hostname ?? ''}/${parsed.path ?? ''}`.toLowerCase();
+  return parsed.scheme?.toLowerCase() === 'bolosplit' && target.includes('voice');
+}
+
 function RootNavigator() {
   const { isAuthenticated, isRestoring } = useAuth();
+  const { queueVoiceDeepLink } = useAppData();
+
+  useEffect(() => {
+    // Queue bolosplit://voice links received while signed out so login opens voice immediately.
+    void Linking.getInitialURL().then((url) => {
+      if (!isAuthenticated && isVoiceDeepLink(url)) {
+        queueVoiceDeepLink();
+      }
+    });
+
+    const subscription = Linking.addEventListener('url', ({ url }) => {
+      if (!isAuthenticated && isVoiceDeepLink(url)) {
+        queueVoiceDeepLink();
+      }
+    });
+
+    return () => subscription.remove();
+  }, [isAuthenticated, queueVoiceDeepLink]);
 
   if (isRestoring) {
     return (
@@ -31,7 +57,12 @@ function RootNavigator() {
   }
 
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: AppTheme.colors.background } }}>
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: AppTheme.colors.background },
+      }}
+    >
       <Stack.Protected guard={!isAuthenticated}>
         <Stack.Screen name="sign-in" />
       </Stack.Protected>

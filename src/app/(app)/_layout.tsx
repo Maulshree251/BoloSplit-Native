@@ -9,6 +9,15 @@ export default function AuthenticatedAppLayout() {
         headerShown: false,
         contentStyle: { backgroundColor: AppTheme.colors.background },
       }}
-    />
+    >
+      <Stack.Screen name="(tabs)" />
+      <Stack.Screen
+        name="voice"
+        options={{
+          presentation: 'modal',
+          animation: 'slide_from_bottom',
+        }}
+      />
+    </Stack>
   );
 }
