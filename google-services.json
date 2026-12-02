@@ -1,0 +1,46 @@
+{
+  "project_info": {
+    "project_number": "675271305857",
+    "project_id": "bolosplit-274e0",
+    "storage_bucket": "bolosplit-274e0.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:675271305857:android:484a60a734a5e446bebb80",
+        "android_client_info": {
+          "package_name": "com.bolosplit"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "675271305857-0fl063lqmvk8ccvb6kqi5epth541o37q.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCMLGAAgwS2gi38ZJhzcWl_bNx6ry-fqZc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "675271305857-0fl063lqmvk8ccvb6kqi5epth541o37q.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "675271305857-02l79oeujr97qvu7cjsgt3d68opve4r2.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "BoloSplit.BoloSplit"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

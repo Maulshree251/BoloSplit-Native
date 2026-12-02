@@ -9,9 +9,12 @@
     "userInterfaceStyle": "dark",
     "backgroundColor": "#000000",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "BoloSplit.BoloSplit"
     },
     "android": {
+      "package": "com.bolosplit",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -33,7 +36,13 @@
           "enableBackgroundRecording": false
         }
       ],
-      "expo-router"
+      "expo-router",
+      [
+        "@react-native-google-signin/google-signin",
+        {
+          "iosUrlScheme": "com.googleusercontent.apps.675271305857-02l79oeujr97qvu7cjsgt3d68opve4r2"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

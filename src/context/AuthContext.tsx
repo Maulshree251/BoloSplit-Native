@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { authService, ledgerService } from '@/services/appServices';
-import type { AuthUser } from '@/services/authService';
+import { AuthError, type AuthUser } from '@/services/authService';
 import type { BalanceSummary } from '@/types/models';
 
 interface AuthContextValue {
@@ -77,6 +77,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(signedIn);
       await verifyAuthenticatedSession();
     } catch (error) {
+      if (error instanceof AuthError && error.code === 'CANCELLED') {
+        return;
+      }
       setErrorMessage(error instanceof Error ? error.message : 'Google Sign-In failed.');
     } finally {
       setIsLoading(false);

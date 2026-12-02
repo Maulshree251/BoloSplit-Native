@@ -31,20 +31,26 @@ export interface StorageAdapter {
   removeItem(key: string): Promise<void>;
 }
 
+export type AuthErrorCode =
+  | 'INVALID_EMAIL'
+  | 'NOT_AUTHENTICATED'
+  | 'FIREBASE_NOT_CONFIGURED'
+  | 'CANCELLED'
+  | 'MISSING_GOOGLE_ID_TOKEN';
+
 /** Hook for Firebase ID tokens once Firebase client credentials are configured. */
 export interface FirebaseTokenProvider {
+  waitForAuthReady?(): Promise<AuthUser | null>;
   getCurrentUser(): AuthUser | null;
   getIdToken(forceRefresh: boolean): Promise<string>;
+  signInWithGoogle(): Promise<AuthUser>;
   signOut(): Promise<void>;
 }
 
 export class AuthError extends Error {
-  readonly code: 'INVALID_EMAIL' | 'NOT_AUTHENTICATED' | 'FIREBASE_NOT_CONFIGURED';
+  readonly code: AuthErrorCode;
 
-  constructor(
-    code: 'INVALID_EMAIL' | 'NOT_AUTHENTICATED' | 'FIREBASE_NOT_CONFIGURED',
-    message: string
-  ) {
+  constructor(code: AuthErrorCode, message: string) {
     super(message);
     this.name = 'AuthError';
     this.code = code;
@@ -93,10 +99,14 @@ export class AuthService implements AuthHeaderProvider {
   }
 
   async restoreSession(): Promise<AuthUser | null> {
-    const fbUser = this.firebaseProvider?.getCurrentUser();
-    if (fbUser) {
-      this.currentUser = fbUser;
-      return fbUser;
+    if (this.firebaseProvider) {
+      const fbUser = this.firebaseProvider.waitForAuthReady
+        ? await this.firebaseProvider.waitForAuthReady()
+        : this.firebaseProvider.getCurrentUser();
+      if (fbUser) {
+        this.currentUser = fbUser;
+        return fbUser;
+      }
     }
 
     const savedDevEmail = await this.storage.getItem(DEV_EMAIL_STORAGE_KEY);
@@ -116,6 +126,9 @@ export class AuthService implements AuthHeaderProvider {
       throw new AuthError('INVALID_EMAIL', 'Please enter a valid email address.');
     }
 
+    if (this.firebaseProvider?.getCurrentUser()) {
+      await this.firebaseProvider.signOut();
+    }
     await this.storage.setItem(DEV_EMAIL_STORAGE_KEY, trimmed);
     const user = makeDevUser(trimmed);
     this.currentUser = user;
@@ -130,10 +143,7 @@ export class AuthService implements AuthHeaderProvider {
       );
     }
 
-    const fbUser = this.firebaseProvider.getCurrentUser();
-    if (!fbUser) {
-      throw new AuthError('NOT_AUTHENTICATED', 'Google Sign-In did not return a user.');
-    }
+    const fbUser = await this.firebaseProvider.signInWithGoogle();
     await this.storage.removeItem(DEV_EMAIL_STORAGE_KEY);
     this.currentUser = fbUser;
     return fbUser;

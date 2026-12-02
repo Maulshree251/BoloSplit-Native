@@ -1,8 +1,16 @@
 import React, { useState } from 'react';
-import { Animated, Pressable, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
+import {
+  Animated,
+  Pressable,
+  type PressableProps,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 import * as Haptics from 'expo-haptics';
 
 export type BoloHaptic = 'light' | 'medium' | 'heavy' | null;
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 interface BoloPressableProps extends Omit<PressableProps, 'style'> {
   children: React.ReactNode;
@@ -23,6 +31,7 @@ function triggerHaptic(haptic: BoloHaptic) {
 
 /**
  * Tactile spring-scaled pressable matching iOS BoloPressButtonStyle.
+ * Applies `style` directly to the animated pressable so flex/sizing props work in rows.
  */
 export function BoloPressable({
   children,
@@ -75,23 +84,20 @@ export function BoloPressable({
   };
 
   return (
-    <Pressable
+    <AnimatedPressable
       disabled={disabled}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
+      style={[
+        style,
+        {
+          opacity: disabled ? 0.5 : opacityAnim,
+          transform: [{ scale: scaleAnim }],
+        },
+      ]}
       {...rest}
     >
-      <Animated.View
-        style={[
-          style,
-          {
-            opacity: disabled ? 0.5 : opacityAnim,
-            transform: [{ scale: scaleAnim }],
-          },
-        ]}
-      >
-        {children}
-      </Animated.View>
-    </Pressable>
+      {children}
+    </AnimatedPressable>
   );
 }

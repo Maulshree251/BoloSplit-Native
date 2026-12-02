@@ -84,9 +84,40 @@ export function buildApiUrl(baseUrl: string, path: string, query?: QueryParams):
   return queryString ? `${url}?${queryString}` : url;
 }
 
+function parseJsonResponse<T>(rawText: string): T {
+  try {
+    return JSON.parse(rawText) as T;
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : 'Invalid JSON response';
+    throw new APIError('DECODING_ERROR', `Failed to parse server response: ${msg}`);
+  }
+}
+
+function handleHttpStatus(status: number, text: string): string {
+  if (status >= 200 && status < 300) {
+    return text;
+  }
+
+  const serverMsg = parseServerMessage(text);
+  if (status === 401) {
+    throw new APIError(
+      'UNAUTHORIZED',
+      serverMsg || 'Session expired. Please sign in again.',
+      401
+    );
+  }
+
+  throw new APIError(
+    'HTTP_ERROR',
+    serverMsg || `Server error (HTTP ${status}).`,
+    status
+  );
+}
+
 /**
- * Fetch-based API client with 60s timeout, Firebase/Dev auth injection,
- * automatic 401 refresh-retry, and multipart audio upload.
+ * API client with 60s timeout, Firebase/Dev auth injection,
+ * automatic 401 refresh-retry, and native XHR multipart audio upload
+ * (bypassing Expo SDK 58 expo/fetch FormDataPart restriction on { uri, name, type }).
  */
 export class APIClient {
   private readonly baseUrl: string;
@@ -104,17 +135,18 @@ export class APIClient {
   }
 
   async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-    const rawText = await this.executeWithRetry(path, options);
-    try {
-      return JSON.parse(rawText) as T;
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Invalid JSON response';
-      throw new APIError('DECODING_ERROR', `Failed to parse server response: ${msg}`);
-    }
+    const requiresAuth = options.requiresAuth ?? true;
+    const rawText = await this.executeWithRetry(requiresAuth, (forceRefresh) =>
+      this.performRequest(path, options, forceRefresh)
+    );
+    return parseJsonResponse<T>(rawText);
   }
 
   async requestVoid(path: string, options: RequestOptions = {}): Promise<void> {
-    await this.executeWithRetry(path, options);
+    const requiresAuth = options.requiresAuth ?? true;
+    await this.executeWithRetry(requiresAuth, (forceRefresh) =>
+      this.performRequest(path, options, forceRefresh)
+    );
   }
 
   async uploadAudio<T>(
@@ -122,40 +154,21 @@ export class APIClient {
     fileUri: string,
     fields: Record<string, string>
   ): Promise<T> {
-    const formData = new FormData();
-    for (const [key, value] of Object.entries(fields)) {
-      formData.append(key, value);
-    }
-
-    const fileName = fileUri.split('/').pop() || 'voice.m4a';
-    // React Native FormData expects { uri, name, type } for local file uploads.
-    formData.append('file', {
-      uri: fileUri,
-      name: fileName,
-      type: 'audio/m4a',
-    } as unknown as Blob);
-
-    const rawText = await this.executeWithRetry(path, {
-      method: 'POST',
-      body: formData,
-      requiresAuth: true,
-    });
-
-    try {
-      return JSON.parse(rawText) as T;
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Invalid JSON response';
-      throw new APIError('DECODING_ERROR', `Failed to parse server response: ${msg}`);
-    }
+    const rawText = await this.executeWithRetry(true, (forceRefresh) =>
+      this.performUploadXhr(path, fileUri, fields, forceRefresh)
+    );
+    return parseJsonResponse<T>(rawText);
   }
 
-  private async executeWithRetry(path: string, options: RequestOptions): Promise<string> {
-    const requiresAuth = options.requiresAuth ?? true;
+  private async executeWithRetry(
+    requiresAuth: boolean,
+    operation: (forceRefresh: boolean) => Promise<string>
+  ): Promise<string> {
     try {
-      return await this.performRequest(path, options, false);
+      return await operation(false);
     } catch (error) {
       if (error instanceof APIError && error.kind === 'UNAUTHORIZED' && requiresAuth) {
-        return await this.performRequest(path, options, true);
+        return await operation(true);
       }
       throw error;
     }
@@ -168,13 +181,12 @@ export class APIClient {
   ): Promise<string> {
     const url = buildApiUrl(this.baseUrl, path, options.query);
     const requiresAuth = options.requiresAuth ?? true;
-    const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
 
     const headers: Record<string, string> = {
       Accept: 'application/json',
     };
 
-    if (!isFormData && options.body !== undefined) {
+    if (options.body !== undefined) {
       headers['Content-Type'] = 'application/json';
     }
 
@@ -191,12 +203,7 @@ export class APIClient {
       response = await fetch(url, {
         method: options.method ?? 'GET',
         headers,
-        body:
-          options.body === undefined
-            ? undefined
-            : isFormData
-              ? (options.body as FormData)
-              : JSON.stringify(options.body),
+        body: options.body === undefined ? undefined : JSON.stringify(options.body),
         signal: controller.signal,
       });
     } catch (error) {
@@ -210,24 +217,62 @@ export class APIClient {
     }
 
     const text = await response.text();
+    return handleHttpStatus(response.status, text);
+  }
 
-    if (response.ok) {
-      return text;
+  private async performUploadXhr(
+    path: string,
+    fileUri: string,
+    fields: Record<string, string>,
+    forceTokenRefresh: boolean
+  ): Promise<string> {
+    const url = buildApiUrl(this.baseUrl, path);
+    const authHeaders = await this.authProvider.getAuthHeaders(forceTokenRefresh);
+
+    const formData = new FormData();
+    for (const [key, value] of Object.entries(fields)) {
+      formData.append(key, value);
     }
 
-    const serverMsg = parseServerMessage(text);
-    if (response.status === 401) {
-      throw new APIError(
-        'UNAUTHORIZED',
-        serverMsg || 'Session expired. Please sign in again.',
-        401
-      );
-    }
+    const fileName = fileUri.split('/').pop() || 'voice.m4a';
+    // RN XMLHttpRequest streams { uri, name, type } natively via FormData.getParts().
+    formData.append('file', {
+      uri: fileUri,
+      name: fileName,
+      type: 'audio/m4a',
+    } as unknown as Blob);
 
-    throw new APIError(
-      'HTTP_ERROR',
-      serverMsg || `Server error (HTTP ${response.status}).`,
-      response.status
-    );
+    const result = await new Promise<{ status: number; text: string }>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', url);
+      xhr.timeout = this.timeoutMs;
+      xhr.setRequestHeader('Accept', 'application/json');
+      for (const [key, value] of Object.entries(authHeaders)) {
+        xhr.setRequestHeader(key, value);
+      }
+
+      xhr.onload = () => {
+        if (xhr.status === 0) {
+          reject(new APIError('NETWORK_ERROR', 'Network error while uploading audio.'));
+          return;
+        }
+        resolve({
+          status: xhr.status,
+          text: typeof xhr.responseText === 'string' ? xhr.responseText : '',
+        });
+      };
+
+      xhr.ontimeout = () => {
+        reject(new APIError('TIMEOUT', 'Request timed out. Please try again.'));
+      };
+
+      xhr.onerror = () => {
+        reject(new APIError('NETWORK_ERROR', 'Network error while uploading audio.'));
+      };
+
+      xhr.send(formData);
+    });
+
+    return handleHttpStatus(result.status, result.text);
   }
 }
