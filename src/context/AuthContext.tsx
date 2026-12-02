@@ -1,7 +1,20 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { AppConfig } from '@/config/appConfig';
+import { APIError } from '@/services/apiClient';
 import { authService, ledgerService } from '@/services/appServices';
 import { AuthError, type AuthUser } from '@/services/authService';
 import type { BalanceSummary } from '@/types/models';
+
+function isUnauthorizedApiError(error: unknown): error is APIError {
+  return error instanceof APIError && error.kind === 'UNAUTHORIZED';
+}
+
+function formatDevAuthRejectedMessage(serverMessage: string): string {
+  if (AppConfig.baseURL === AppConfig.productionBaseURL) {
+    return 'Live server requires Google Sign-In (Development Build). Developer Quick Sign-In only works with a local backend via EXPO_PUBLIC_API_BASE_URL.';
+  }
+  return `${serverMessage} Make sure your local backend accepts X-User-Email dev headers.`;
+}
 
 interface AuthContextValue {
   user: AuthUser | null;
@@ -40,6 +53,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const summary = await ledgerService.fetchBalances();
       setBalanceSummary(summary);
     } catch (error) {
+      if (isUnauthorizedApiError(error) && authService.getCurrentUser()?.isDevMode) {
+        await authService.signOut();
+        setUser(null);
+        setBalanceSummary(null);
+        setVerificationError(null);
+        setErrorMessage(formatDevAuthRejectedMessage(error.message));
+        return;
+      }
       setVerificationError(
         error instanceof Error ? error.message : 'Failed to reach backend.'
       );
@@ -89,16 +110,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signInWithDevEmail = useCallback(async () => {
     setIsLoading(true);
     setErrorMessage(null);
+    setVerificationError(null);
     try {
       const signedIn = await authService.signInWithDevEmail(devEmailInput);
-      setUser(signedIn);
-      await verifyAuthenticatedSession();
+      try {
+        const summary = await ledgerService.fetchBalances();
+        setBalanceSummary(summary);
+        setUser(signedIn);
+      } catch (error) {
+        await authService.signOut();
+        setBalanceSummary(null);
+        throw isUnauthorizedApiError(error)
+          ? new Error(formatDevAuthRejectedMessage(error.message))
+          : error;
+      }
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Dev Sign-In failed.');
     } finally {
       setIsLoading(false);
     }
-  }, [devEmailInput, verifyAuthenticatedSession]);
+  }, [devEmailInput]);
 
   const signOut = useCallback(async () => {
     setErrorMessage(null);

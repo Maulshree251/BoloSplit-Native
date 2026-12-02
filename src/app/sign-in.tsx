@@ -209,6 +209,11 @@ export default function SignInScreen() {
 
                 {showDevLogin ? (
                   <View style={styles.devCard}>
+                    {AppConfig.baseURL === AppConfig.productionBaseURL ? (
+                      <Text style={styles.devHintText}>
+                        Note: {getDisplayHost(AppConfig.baseURL)} requires Google Sign-In (Development Build). Dev Email only works with a local backend (EXPO_PUBLIC_API_BASE_URL).
+                      </Text>
+                    ) : null}
                     <TextInput
                       value={devEmailInput}
                       onChangeText={setDevEmailInput}
@@ -375,6 +380,11 @@ const styles = StyleSheet.create({
   devCard: {
     gap: 10,
     paddingTop: 6,
+  },
+  devHintText: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: AppTheme.colors.warning,
   },
   emailInput: {
     backgroundColor: AppTheme.colors.surface,
